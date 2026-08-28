@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sistem Monitoring - TVRI Satuan Transmisi Oben</title>
+    <link rel="icon" type="image/png" href="logo.png" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div class="container">
+      <!-- Header -->
+      <header class="header-container">
+        <img
+          src="logo.png"
+          alt="Logo TVRI NTT"
+          class="main-logo"
+          onerror="
+            this.style.display = 'none';
+            document.getElementById('logo-text-fallback').style.display =
+              'block';
+          "
+        />
+        <div
+          id="logo-text-fallback"
+          class="logo-fallback"
+          style="display: none"
+        >
+          📺 TVRI NTT
+        </div>
+        <div class="header-title">
+          <h2>SISTEM LOG DATA TRANSMISI & GENSET</h2>
+          <h3 class="sub-title-tvri">TVRI Satuan Transmisi Oben</h3>
+          <p>Aplikasi Monitoring Mandiri Offline</p>
+        </div>
+      </header>
+
+      <!-- Alat Database & Backup -->
+      <div class="db-global-tools">
+        <span>⚙️ Alat Database (Backup Rutin):</span>
+        <button class="btn btn-small btn-backup" onclick="backupDatabase()">
+          💾 Backup Semua Data (.json)
+        </button>
+        <button class="btn btn-small btn-restore" onclick="triggerRestore()">
+          📂 Pulihkan / Restore Data
+        </button>
+        <input
+          type="file"
+          id="restoreFile"
+          accept=".json"
+          class="hidden-input"
+          onchange="restoreDatabase(this)"
+        />
+      </div>
+
+      <!-- Pengingat Backup -->
+      <div
+        id="backupReminder"
+        class="backup-reminder no-print"
+        style="display: none"
+      >
+        <span id="backupReminderText"></span>
+        <div class="backup-reminder-actions">
+          <button class="btn btn-small btn-backup" onclick="backupDatabase()">
+            💾 Backup Sekarang
+          </button>
+          <button
+            class="btn-dismiss"
+            onclick="dismissBackupReminder()"
+            title="Ingatkan lagi nanti"
+          >
+            ✕
+          </button>
+        </div>
+      </div>
+
+      <!-- Tabs Navigasi -->
+      <nav class="tabs">
+        <button class="tab-btn active" onclick="switchTab(this, 'panelTab')">
+          ⚡ Log Harian Pemancar
+        </button>
+        <!-- Tab BBM dinonaktifkan sementara -->
+        <!-- <button class="tab-btn" onclick="switchTab(this, 'bbmTab')">⛽ Log BBM & Genset</button> -->
+        <button
+          class="tab-btn"
+          onclick="
+            switchTab(this, 'kendalaTab');
+            loadGangguanData();
+            loadMaintenanceData();
+          "
+        >
+          🛠️ Gangguan & Maintenance
+        </button>
+        <button
+          class="tab-btn tab-btn-report"
+          onclick="
+            switchTab(this, 'reportTab');
+            generateMonthlyReport();
+          "
+        >
+          📑 BUAT LAPORAN
+        </button>
+      </nav>
+
+      <!-- TAB 1: Log Harian Pemancar -->
+      <section id="panelTab" class="tab-content active">
+        <form id="panelForm" class="card">
+          <div class="grid-3">
+            <div class="form-group">
+              <label for="pTimestamp">Tanggal & Waktu:</label>
+              <input
+                type="datetime-local"
+                class="current-time-set"
+                id="pTimestamp"
+                onchange="evaluateShift()"
+                required
+              />
+            </div>
+            <div class="form-group">
+              <label for="pShiftGroup">Sif Petugas (Rotasi 3x24 Jam):</label>
+              <select id="pShiftGroup" onchange="evaluateShift()" required>
+                <option value="YITRO, ARTA, ABDY, TINO">
+                  Sif 1 (Yitro, Arta, Abdy, Tino)
+                </option>
+                <option value="FARIS, VIAN, FIGUR, RICHARD">
+                  Sif 2 (Faris, Vian, Figur, Richard)
+                </option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="pSuhu">Suhu Ruang/Panel (°C):</label>
+              <input
+                type="number"
+                step="0.1"
+                id="pSuhu"
+                placeholder="Contoh: 19"
+                required
+              />
+            </div>
+          </div>
+
+          <div class="grid-2 operator-info">
+            <div class="form-group">
+              <label for="checkJunrody">Kehadiran JUNRODY:</label>
+              <div class="checkbox-group">
+                <input
+                  type="checkbox"
+                  id="checkJunrody"
+                  onchange="evaluateShift()"
+                  checked
+                />
+                <strong>Hadir (Khusus Senin - Sabtu)</strong>
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="pOperatorPreview">Preview Susunan Operator:</label>
+              <input
+                type="text"
+                id="pOperatorPreview"
+                class="operator-preview"
+                readonly
+              />
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="form-group">
+              <label for="pFwd">Forward Power (kW):</label>
+              <input
+                type="number"
+                step="0.01"
+                id="pFwd"
+                placeholder="Contoh: 4.97"
+                required
+              />
+            </div>
+            <div class="form-group">
+              <label for="pRef">Reflected Power (W):</label>
+              <input
+                type="number"
+                step="1"
+                id="pRef"
+                placeholder="Contoh: 1"
+                required
+              />
+            </div>
+          </div>
+
+          <h3>Tegangan Fasa (Volt) & Arus (Ampere)</h3>
+          <div class="grid-3">
+            <div class="form-group phase-r">
+              <label for="vR">Volt R</label>
+              <input type="number" id="vR" required />
+              <label for="iR" class="label-spacing">Arus R</label>
+              <input type="number" step="0.1" id="iR" required />
+            </div>
+            <div class="form-group phase-s">
+              <label for="vS">Volt S</label>
+              <input type="number" id="vS" required />
+              <label for="iS" class="label-spacing">Arus S</label>
+              <input type="number" step="0.1" id="iS" required />
+            </div>
+            <div class="form-group phase-t">
+              <label for="vT">Volt T</label>
+              <input type="number" id="vT" required />
+              <label for="iT" class="label-spacing">Arus T</label>
+              <input type="number" step="0.1" id="iT" required />
+            </div>
+          </div>
+
+          <button type="submit" class="btn btn-submit">
+            💾 Simpan Log Harian Pemancar
+          </button>
+        </form>
+
+        <div class="action-bar">
+          <div class="action-buttons">
+            <button class="btn btn-export" onclick="exportPanelCSV()">
+              📊 Ekspor Data Mentah (CSV)
+            </button>
+            <button
+              class="btn btn-clear"
+              onclick="triggerClearData('panelLogs')"
+            >
+              🗑️ Kosongkan Log
+            </button>
+          </div>
+          <div class="search-box">
+            <input
+              type="text"
+              id="pSearch"
+              placeholder="🔍 Cari data..."
+              oninput="handlePanelSearch()"
+            />
+          </div>
+        </div>
+
+        <h3 class="section-title">Riwayat Data Pemancar (Page)</h3>
+        <div class="table-container">
+          <table id="panelTable">
+            <thead>
+              <tr>
+                <th>Waktu Log</th>
+                <th>FWD (kW)</th>
+                <th>REF (W)</th>
+                <th>V-R (V)</th>
+                <th>V-S (V)</th>
+                <th>V-T (V)</th>
+                <th>I-R (A)</th>
+                <th>I-S (A)</th>
+                <th>I-T (A)</th>
+                <th>Suhu</th>
+                <th>Status</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="pagination-container">
+          <button class="btn-page" id="pPrevBtn" onclick="changePanelPage(-1)">
+            ◀ Sebelum
+          </button>
+          <span id="pPageIndicator" class="page-indicator">Halaman 1</span>
+          <button class="btn-page" id="pNextBtn" onclick="changePanelPage(1)">
+            Sesudah ▶
+          </button>
+        </div>
+      </section>
+
+      <!-- TAB 2: BBM (Dinonaktifkan) -->
+      <!-- ... (kode yang dikomentari tetap dipertahankan) ... -->
+
+      <!-- TAB 3: Gangguan & Maintenance -->
+      <section id="kendalaTab" class="tab-content">
+        <div class="grid-2">
+          <div class="form-card danger-card">
+            <h3 class="card-title text-danger">Input Gangguan</h3>
+            <form id="gangguanForm">
+              <div class="form-group">
+                <label for="gTanggal">Tanggal Gangguan:</label>
+                <input type="date" id="gTanggal" required />
+              </div>
+              <div class="form-group">
+                <label for="gJenis">Jenis Gangguan:</label>
+                <input type="text" id="gJenis" required />
+              </div>
+              <div class="form-group">
+                <label for="gPenyebab">Penyebab:</label>
+                <textarea id="gPenyebab" rows="2" required></textarea>
+              </div>
+              <div class="form-group">
+                <label for="gTindakan">Tindakan:</label>
+                <textarea id="gTindakan" rows="2" required></textarea>
+              </div>
+              <button type="submit" class="btn btn-submit btn-danger-submit">
+                Simpan Gangguan
+              </button>
+            </form>
+          </div>
+
+          <div class="form-card info-card">
+            <h3 class="card-title text-info">Input Maintenance</h3>
+            <form id="mainForm">
+              <div class="form-group">
+                <label for="mTanggal">Tanggal Perawatan:</label>
+                <input type="date" id="mTanggal" required />
+              </div>
+              <div class="form-group">
+                <label for="mJenis">Jenis Perawatan:</label>
+                <textarea id="mJenis" rows="2" required></textarea>
+              </div>
+              <div class="form-group">
+                <label for="mHasil">Hasil / Catatan:</label>
+                <textarea id="mHasil" rows="4" required></textarea>
+              </div>
+              <button type="submit" class="btn btn-submit btn-info-submit">
+                Simpan Maintenance
+              </button>
+            </form>
+          </div>
+        </div>
+        <!-- Riwayat Gangguan -->
+        <h3 style="border-left-color: #e74c3c; margin-top: 25px">
+          Riwayat Gangguan
+        </h3>
+        <div class="action-bar">
+          <div class="action-buttons">
+            <button
+              class="btn btn-clear"
+              onclick="triggerClearData('gangguanLogs')"
+            >
+              🗑️ Kosongkan Log Gangguan
+            </button>
+          </div>
+          <div class="search-box">
+            <input
+              type="text"
+              id="gSearch"
+              placeholder="🔍 Cari gangguan..."
+              oninput="handleGangguanSearch()"
+            />
+          </div>
+        </div>
+        <div class="table-container">
+          <table id="gangguanTable">
+            <thead>
+              <tr>
+                <th>Tanggal</th>
+                <th>Jenis Gangguan</th>
+                <th>Penyebab</th>
+                <th>Tindakan</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="pagination-container">
+          <button
+            class="btn-page"
+            id="gPrevBtn"
+            onclick="changeGangguanPage(-1)"
+          >
+            ◀ Sebelum
+          </button>
+          <span id="gPageIndicator" class="page-indicator">Halaman 1</span>
+          <button
+            class="btn-page"
+            id="gNextBtn"
+            onclick="changeGangguanPage(1)"
+          >
+            Sesudah ▶
+          </button>
+        </div>
+
+        <!-- Riwayat Maintenance -->
+        <h3 style="border-left-color: #0275d8; margin-top: 25px">
+          Riwayat Maintenance
+        </h3>
+        <div class="action-bar">
+          <div class="action-buttons">
+            <button
+              class="btn btn-clear"
+              onclick="triggerClearData('maintenanceLogs')"
+            >
+              🗑️ Kosongkan Log Maintenance
+            </button>
+          </div>
+          <div class="search-box">
+            <input
+              type="text"
+              id="mSearch"
+              placeholder="🔍 Cari maintenance..."
+              oninput="handleMaintenanceSearch()"
+            />
+          </div>
+        </div>
+        <div class="table-container">
+          <table id="maintenanceTable">
+            <thead>
+              <tr>
+                <th>Tanggal</th>
+                <th>Jenis Perawatan</th>
+                <th>Hasil / Catatan</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="pagination-container">
+          <button
+            class="btn-page"
+            id="mPrevBtn"
+            onclick="changeMaintenancePage(-1)"
+          >
+            ◀ Sebelum
+          </button>
+          <span id="mPageIndicator" class="page-indicator">Halaman 1</span>
+          <button
+            class="btn-page"
+            id="mNextBtn"
+            onclick="changeMaintenancePage(1)"
+          >
+            Sesudah ▶
+          </button>
+        </div>
+      </section>
+
+      <!-- TAB 4: Laporan -->
+      <section id="reportTab" class="tab-content">
+        <div class="report-controls">
+          <div class="month-selector">
+            <label for="reportMonth">Pilih Bulan Laporan:</label>
+            <input
+              type="month"
+              id="reportMonth"
+              onchange="generateMonthlyReport()"
+            />
+          </div>
+          <div class="action-buttons">
+            <button class="btn btn-excel" onclick="exportReportToExcel()">
+              📥 Unduh Format Excel
+            </button>
+            <button class="btn btn-pdf" onclick="printReport()">
+              🖨️ Cetak PDF
+            </button>
+          </div>
+        </div>
+        <div id="printableReport" class="report-wrapper"></div>
+      </section>
+
+      <!-- Footer -->
+      <footer class="app-footer no-print">
+        <div class="footer-divider"></div>
+        <p class="footer-copyright">
+          Sistem Monitoring Transmisi © 2026 |
+          <span>Satuan Transmisi Oben</span>
+        </p>
+        <p class="footer-credit">
+          Dibuat dengan <span class="heart-pulse">❤️</span> oleh
+          <strong>Abdyunior's</strong>
+        </p>
+        <div class="footer-social">
+          <a
+            href="https://instagram.com/abdyuniors"
+            target="_blank"
+            class="ig-badge"
+          >
+            <span class="ig-icon">📸</span> @abdyuniors
+          </a>
+        </div>
+      </footer>
+    </div>
+
+    <!-- Modal Box -->
+    <div id="customModal" class="modal-overlay no-print">
+      <div class="modal-box">
+        <div id="modalIcon" class="modal-icon">🔔</div>
+        <h3 id="modalTitle">Konfirmasi</h3>
+        <p id="modalMessage">Pesan</p>
+        <div class="modal-buttons">
+          <button id="modalBtnCancel" class="btn-m btn-m-cancel">Batal</button>
+          <button id="modalBtnConfirm" class="btn-m btn-m-confirm">OK</button>
+        </div>
+      </div>
+    </div>
+
+    <script src="script.js"></script>
+  </body>
+</html>
